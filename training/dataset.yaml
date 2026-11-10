@@ -1,0 +1,8 @@
+# Paths in this project's scripts are resolved relative to THIS YAML file.
+# The training script creates an absolute-path copy for Ultralytics.
+path: ../dataset
+train: images/train
+val: images/val
+test: images/test
+names:
+  0: object
