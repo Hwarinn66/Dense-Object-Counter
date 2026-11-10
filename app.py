@@ -63,8 +63,10 @@ def create_app(cfg=settings, camera=None, detector=None):
 
     @application.get("/", response_class=HTMLResponse)
     async def index(request: Request):
+        # Versi dari waktu ubah file: browser tidak memakai CSS/JS lama dari cache.
+        asset_version = max(int(path.stat().st_mtime) for path in (ROOT / "static").iterdir())
         return templates.TemplateResponse(request=request, name="index.html", context={
-            "unit": cfg.OBJECT_UNIT, "poll_ms": cfg.STATUS_POLL_MS,
+            "unit": cfg.OBJECT_UNIT, "poll_ms": cfg.STATUS_POLL_MS, "asset_version": asset_version,
             "physical_tray": cfg.PHYSICAL_TRAY_CM, "effective_area": cfg.EFFECTIVE_AREA_CM})
 
     @application.get("/video_feed")

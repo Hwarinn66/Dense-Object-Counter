@@ -29,6 +29,7 @@ def test_api_lifecycle_auto_count_reset_and_no_repeat_count(cfg):
         assert cam.started
         assert "DENSE OBJECT COUNTER" in client.get("/").text
         assert client.get("/static/app.js").status_code==200
+        assert "/static/style.css?v=" in client.get("/").text
         # Susunan diam dihitung otomatis, tanpa request hitung manual.
         result=eventually(lambda:client.get("/api/status").json()["last_result"])
         assert result["count"]==0

@@ -40,7 +40,7 @@ class Settings:
     EXCLUDE_ROI_EDGE_OBJECTS: bool = True
     ROI_EDGE_MARGIN_PX: int = 2
 
-    CAMERA_SOURCE: object = "http://10.185.200.84:8080/video"
+    CAMERA_SOURCE: object = "http://10.209.195.65:8080/video"
     CAMERA_RETRY_DELAY: float = 2.0
     CAMERA_OPEN_TIMEOUT_MS: int = 5000
     CAMERA_READ_TIMEOUT_MS: int = 3000
