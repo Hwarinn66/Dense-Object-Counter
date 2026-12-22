@@ -58,16 +58,17 @@ def test_unknown_group_from_detector_is_ignored(cfg):
 
 def test_nms_between_groups():
     bolt, nut = Detection((0,0,100,40),.9,0), Detection((60,0,100,40),.8,1)
-    assert global_nms([bolt, nut], .65, cross_group_iou=.7) == [bolt, nut]          # mur menempel di baut
+    assert global_nms([bolt, nut], .5, cross_group_iou=.7) == [bolt, nut]          # mur menempel di baut
     same_object = Detection((2,0,100,40),.6,1)
-    assert global_nms([bolt, same_object], .65, cross_group_iou=.7) == [bolt]        # satu benda, dua class
+    assert global_nms([bolt, same_object], .5, cross_group_iou=.7) == [bolt]        # satu benda, dua class
 
 
-def test_crossing_bolts_survive_only_with_bolt_threshold(cfg):
-    """IoU 0.6 muncul pada dua baut asli di dataset; NMS 0.5 milik DOP akan membuangnya."""
-    pair = [Detection((0,0,100,100),.9,0), Detection((25,0,125,100),.9,0)]
-    assert len(global_nms(pair, BAUT_MUR.configure(cfg).NMS_IOU_THRESHOLD)) == 2
-    assert len(global_nms(pair, DOP.configure(cfg).NMS_IOU_THRESHOLD)) == 1
+def test_each_mode_has_its_own_thresholds(cfg):
+    cfg = replace(cfg, BAUT_MUR_NMS_IOU_THRESHOLD=.65, BAUT_MUR_CONF_THRESHOLD=.7)
+    crossing = [Detection((0,0,100,100),.9,0), Detection((25,0,125,100),.9,0)]   # IoU 0.6
+    assert len(global_nms(crossing, BAUT_MUR.configure(cfg).NMS_IOU_THRESHOLD)) == 2
+    assert len(global_nms(crossing, DOP.configure(cfg).NMS_IOU_THRESHOLD)) == 1
+    assert BAUT_MUR.configure(cfg).CONF_THRESHOLD == .7 and DOP.configure(cfg).CONF_THRESHOLD == cfg.CONF_THRESHOLD
 
 
 def test_mode_settings_do_not_change_dop(cfg):

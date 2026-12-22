@@ -17,9 +17,10 @@ class Settings:
     START_MODE: str | None = None
     # Khusus mode baut & mur. Mode DOP memakai MODEL_PATH, CONF_THRESHOLD, dan NMS biasa.
     BAUT_MUR_MODEL_PATH: Path = ROOT / "models/baut_mur.pt"
-    BAUT_MUR_CONF_THRESHOLD: float = 0.40
-    # Lebih longgar dari DOP: kotak dua baut yang bersilangan bisa mirip sampai IoU 0.61.
-    BAUT_MUR_NMS_IOU_THRESHOLD: float = 0.65
+    # Dipilih dari 5 foto validasi: conf .40 + NMS .65 menghitung lebih (kotak ganda).
+    # Ulangi tuning setelah melatih model baru. Jika baut bersilangan terhitung satu, naikkan NMS.
+    BAUT_MUR_CONF_THRESHOLD: float = 0.50
+    BAUT_MUR_NMS_IOU_THRESHOLD: float = 0.50
     DEVICE: str = ""  # automatic; "cpu", "0" (CUDA), or "mps"
     CONF_THRESHOLD: float = 0.40
     YOLO_IOU_THRESHOLD: float = 0.60  # within each tile

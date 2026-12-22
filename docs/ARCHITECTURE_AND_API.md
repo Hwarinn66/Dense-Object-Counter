@@ -32,7 +32,7 @@ FastAPI bergantung pada factory dan counter, bukan mengimpor YOLO langsung. Miss
 
 `counting/modes.py` mendefinisikan `CountMode`: kelompok hasil, class model yang masuk ke tiap kelompok, dan setting `config.py` yang diganti saat mode aktif. `CountingSession` memegang satu mode aktif. Saat pindah mode, counter dan auto-trigger lama dihentikan lalu dibuat baru; model yang sudah dimuat disimpan di memori.
 
-Suppression berjalan **per kelompok**: mur yang menempel di baut tidak menghapus bautnya. Dua kelompok berbeda hanya digabung jika kotaknya hampir sama (`CROSS_GROUP_IOU_THRESHOLD=0.70`), yaitu satu benda yang terbaca dua kali. NMS mode Baut & Mur 0.65, lebih longgar dari DOP (0.50), karena kotak dua baut bersilangan di dataset mencapai IoU 0.61.
+Suppression berjalan **per kelompok**: mur yang menempel di baut tidak menghapus bautnya. Dua kelompok berbeda hanya digabung jika kotaknya hampir sama (`CROSS_GROUP_IOU_THRESHOLD=0.70`), yaitu satu benda yang terbaca dua kali. Mode Baut & Mur punya batas sendiri (`BAUT_MUR_CONF_THRESHOLD` dan `BAUT_MUR_NMS_IOU_THRESHOLD`, keduanya 0.50). Dua baut bersilangan di dataset bisa mencapai IoU 0.61, tetapi NMS 0.65 pada foto validasi justru menambah hitungan ganda.
 
 ## ROI dan transform koordinat
 
