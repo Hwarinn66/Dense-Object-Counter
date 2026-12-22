@@ -25,6 +25,10 @@ Environment pengujian: Linux, Python 3.12, NumPy 2.2.6, OpenCV 4.11.0 (wheel hea
 | Training wrapper | Model test double memverifikasi resolved absolute dataset paths, pretrained/single_cls/max_det, penyalinan best weights, dan backup bobot lama. Tidak menjalankan gradient training. |
 | Syntax | Modul Python dikompilasi, help CLI app dijalankan, JavaScript diperiksa dengan `node --check`. |
 
+## Pembaruan mode Baut & Mur — 22 Desember 2026
+
+**61 passed** (Python 3.13, FastAPI 0.115.12, Ultralytics 8.3.161). Tes baru (`tests/test_modes.py`) memeriksa hitungan per jenis, pemetaan class ke kelompok, NMS antar-kelompok, penolakan model milik mode lain, perpindahan mode saat counting berjalan, model yang belum terpasang, dan bahwa training baut & mur tidak menyentuh `models/best.pt`. Halaman pilihan dan dashboard diperiksa di Chromium pada lebar 1366 px dan 390 px. Akurasi pada kamera aslinya belum diuji.
+
 ## Yang belum dibuktikan
 
 - Stabilitas HP/IP Webcam, Wi-Fi, dan driver kamera fisik Anda, termasuk sesi berjam-jam, overheating, latency, fokus, dan 4K aktual.

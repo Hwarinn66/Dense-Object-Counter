@@ -9,19 +9,30 @@
 <body data-poll-ms="{{ poll_ms }}">
 <div class="app-shell">
 <header><div class="brand"><span class="brand-icon" aria-hidden="true">▦</span><div><p class="eyebrow">VISION WORKSTATION / 01</p><h1>DENSE OBJECT COUNTER</h1></div></div><div class="camera-status"><span id="statusDot" class="dot disconnected"></span><div><small>Camera</small><strong id="cameraStatus">DISCONNECTED</strong></div></div></header>
-<div class="intro"><div><h2>Setiap benda. Satu hitungan.</h2><p>Sebarkan benda di dalam ROI, lalu tunggu hingga diam. Hitungan berjalan otomatis.</p></div><span class="tag">SNAPSHOT COUNTING</span></div>
+<section id="modeChooser" class="mode-chooser"{% if active_mode %} hidden{% endif %} aria-labelledby="modeHeading">
+<h2 id="modeHeading">Mau menghitung apa?</h2><p>Pilih jenis barang yang akan diletakkan di area counting. Pilihan ini bisa diganti kapan saja.</p>
+<div id="modeError" class="notice error" role="alert" hidden></div>
+<div class="mode-list">{% for mode in modes %}
+<button type="button" class="mode-card" data-mode="{{ mode.key }}">
+<span class="mode-swatches" aria-hidden="true">{% for group in mode.groups %}<i style="background:{{ group.color }}"></i>{% endfor %}</span>
+<strong>{{ mode.label }}</strong><span class="mode-description">{{ mode.description }}</span>
+<span class="mode-example">{% for group in mode.groups %}<span>{{ group.label }} = …</span>{% endfor %}</span>
+<span class="mode-state" data-mode-state></span></button>{% endfor %}
+</div><button type="button" id="modeCancel" class="button secondary mode-cancel" hidden>BATAL</button></section>
+<div id="dashboard"{% if not active_mode %} hidden{% endif %}>
+<div class="intro"><div><h2>Setiap benda. Satu hitungan.</h2><p>Sebarkan benda di dalam ROI, lalu tunggu hingga diam. Hitungan berjalan otomatis.</p></div><div class="mode-current"><span><small>Mode</small><strong id="modeName">{{ active_mode.label if active_mode else "—" }}</strong></span><button type="button" id="modeChange" class="button secondary">GANTI MODE</button></div></div>
 <div id="connectionError" class="notice error" hidden></div><div id="systemNotice" class="notice" hidden></div>
 <main>
 <section class="panel camera-panel"><div class="panel-heading"><h3><span class="live-dot"></span> Live camera</h3><span id="liveResolution" class="mono">— × —</span></div>
 <div class="camera-stage"><img id="liveCamera" src="/video_feed" alt="Preview kamera dengan batas Counting ROI"><span class="stage-label">PREVIEW · AI BERJALAN SAAT BENDA DIAM</span></div>
 <div class="camera-footer"><span><i class="roi-key"></i> Counting ROI</span><span>Alas {{ physical_tray[0]|int }} × {{ physical_tray[1]|int }} cm · Target ROI {{ effective_area[0]|int }} × {{ effective_area[1]|int }} cm</span></div></section>
 <aside class="panel controls"><div class="panel-heading"><h3>Hasil penghitungan</h3><span id="resultState" class="tag muted">BELUM DIHITUNG</span></div>
-<div class="count-display" aria-live="polite"><span class="eyebrow">DETECTED OBJECTS</span><div><strong id="countValue">—</strong><span class="unit">{{ unit }}</span></div><p id="countCaption">Siapkan benda di area counting.</p></div>
+<div class="count-display" aria-live="polite" data-unit="{{ unit }}"><div id="countGroups" class="count-groups"></div><p id="countCaption">Siapkan benda di area counting.</p></div>
 <button id="resetButton" class="button secondary">RESET</button><button id="autoButton" class="button secondary" aria-pressed="false" disabled>AUTO: —</button><p id="autoStatus" class="auto-status" aria-live="polite"></p>
 <dl class="metrics"><div><dt>Total processing time</dt><dd id="processingTime">—</dd></div><div><dt>Snapshot resolution</dt><dd id="snapshotResolution">—</dd></div><div><dt>Detector</dt><dd id="detectorName">—</dd></div><div><dt>Tiles / snapshot source</dt><dd id="tileInfo">—</dd></div></dl>
 <p class="hint">Live preview untuk monitoring. Hasil hanya diperbarui setelah snapshot dihitung.</p></aside>
 <section class="panel result-panel"><div class="panel-heading"><div><h3>Verifikasi hasil</h3><p>Periksa bounding box dan nomor setiap benda.</p></div><a id="fullImageLink" class="text-link" target="_blank" rel="noopener" hidden>Buka resolusi penuh ↗</a></div>
 <div id="resultWarning" class="notice result-warning" hidden></div><div id="resultEmpty" class="empty-state"><div class="empty-icon" aria-hidden="true">▦</div><h4>Snapshot hasil akan muncul di sini</h4><p>Nomor 1 hingga jumlah akhir membantu Anda memeriksa setiap detection.</p></div>
 <div id="resultContainer" class="result-image-wrap" hidden><img id="resultImage" alt="Snapshot hasil dengan bounding box dan nomor setiap objek"></div><details id="timingDetails" hidden><summary>Rincian waktu dan ROI</summary><pre id="timingText"></pre></details></section>
-</main><footer><span>DENSE OBJECT COUNTER <span class="version">/ MVP 1.0</span></span><span>Top-down camera · Single class · Local inference</span></footer>
+</main></div><footer><span>DENSE OBJECT COUNTER <span class="version">/ MVP 1.0</span></span><span>Top-down camera · Local inference</span></footer>
 </div></body></html>

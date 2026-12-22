@@ -36,11 +36,13 @@ def make_tiles(width, height, size, overlap):
     return tiles
 
 
-def global_nms(detections, iou_threshold, seam_ios_threshold=None):
+def global_nms(detections, iou_threshold, seam_ios_threshold=None, cross_group_iou=None):
     """No global max_det cap. IoS is restricted to cross-tile seam fragments.
 
     Prefer complete boxes over truncated ones, then higher confidence. A
     suppression heuristic cannot prove physical identity; calibrate on real data.
+    Neighbours of different groups (a nut touching a bolt) survive, unless their
+    boxes nearly coincide (cross_group_iou): that is one object classified twice.
     """
     if not detections:
         return []
@@ -61,6 +63,8 @@ def global_nms(detections, iou_threshold, seam_ios_threshold=None):
         iou = intersection / np.maximum(areas[i]+areas[rest]-intersection, 1e-9)
         same_class = np.array([detections[j].class_id == detections[i].class_id for j in rest])
         suppress = (iou >= iou_threshold) & same_class
+        if cross_group_iou is not None:
+            suppress |= (iou >= cross_group_iou) & ~same_class
         if seam_ios_threshold is not None:
             ios = intersection / np.maximum(np.minimum(areas[i], areas[rest]), 1e-9)
             seam_pair = np.array([
@@ -90,7 +94,7 @@ def run_inference(image, detector, cfg, tile_callback=None):
         tw, th = tile.x2 - tile.x1, tile.y2 - tile.y1
         e = cfg.TILE_EDGE_TOLERANCE_PX
         for det in local:
-            if det.class_id != 0 or not math.isfinite(det.confidence) or det.confidence < cfg.CONF_THRESHOLD:
+            if not 0 <= det.class_id < detector.group_count or not math.isfinite(det.confidence) or det.confidence < cfg.CONF_THRESHOLD:
                 continue
             coords = np.asarray(det.bbox, dtype=float)
             if coords.shape != (4,) or not np.isfinite(coords).all():
@@ -104,7 +108,8 @@ def run_inference(image, detector, cfg, tile_callback=None):
                                          float(x2+tile.x1), float(y2+tile.y1)),
                                tile_id=tile.id, seam_clipped=bool(seam)))
     started = time.perf_counter()
-    merged = global_nms(raw, cfg.NMS_IOU_THRESHOLD, cfg.SEAM_IOS_THRESHOLD)
+    merged = global_nms(raw, cfg.NMS_IOU_THRESHOLD, cfg.SEAM_IOS_THRESHOLD,
+                        cfg.CROSS_GROUP_IOU_THRESHOLD)
     merge_time = time.perf_counter() - started
     return {"raw": raw, "merged": merged, "tiles": tiles, "warnings": warnings,
             "inference_time": inference_time, "merge_time": merge_time}

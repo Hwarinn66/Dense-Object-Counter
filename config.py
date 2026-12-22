@@ -13,10 +13,19 @@ class Settings:
     PORT: int = 8000
     DETECTOR: str = "yolo"  # --detector opencv for the camera/baseline phases
     MODEL_PATH: Path = ROOT / "models/best.pt"
+    # Mode awal: None = tampilkan halaman pilihan; "dop" atau "baut_mur" = langsung masuk.
+    START_MODE: str | None = None
+    # Khusus mode baut & mur. Mode DOP memakai MODEL_PATH, CONF_THRESHOLD, dan NMS biasa.
+    BAUT_MUR_MODEL_PATH: Path = ROOT / "models/baut_mur.pt"
+    BAUT_MUR_CONF_THRESHOLD: float = 0.40
+    # Lebih longgar dari DOP: kotak dua baut yang bersilangan bisa mirip sampai IoU 0.61.
+    BAUT_MUR_NMS_IOU_THRESHOLD: float = 0.65
     DEVICE: str = ""  # automatic; "cpu", "0" (CUDA), or "mps"
     CONF_THRESHOLD: float = 0.40
     YOLO_IOU_THRESHOLD: float = 0.60  # within each tile
     NMS_IOU_THRESHOLD: float = 0.50  # global, after coordinate transformation
+    # Dua kelompok berbeda (baut vs mur) pada kotak yang hampir sama = satu benda.
+    CROSS_GROUP_IOU_THRESHOLD: float = 0.70
     MAX_DETECTIONS_PER_TILE: int = 2000  # avoid the usual 300 detection limit
     YOLO_IMAGE_SIZE: int = 1024
     TILED_INFERENCE: bool = True
@@ -87,6 +96,7 @@ class Settings:
 
     MODEL_NAME: str = "yolo11n.pt"  # COCO-pretrained, then fine-tune one class
     DATASET_YAML: Path = ROOT / "training/dataset.yaml"
+    BAUT_MUR_DATASET_YAML: Path = ROOT / "training/dataset_baut_mur.yaml"
     IMAGE_SIZE: int = 1024
     BATCH_SIZE: int = 4
     EPOCHS: int = 100
@@ -98,7 +108,11 @@ class Settings:
     def validate(self):
         if self.DETECTOR not in {"yolo", "opencv"}:
             raise ValueError("DETECTOR must be yolo or opencv")
-        for name in ("CONF_THRESHOLD", "NMS_IOU_THRESHOLD", "YOLO_IOU_THRESHOLD"):
+        if self.START_MODE not in {None, "dop", "baut_mur"}:
+            raise ValueError("START_MODE must be None, dop or baut_mur")
+        for name in ("CONF_THRESHOLD", "NMS_IOU_THRESHOLD", "YOLO_IOU_THRESHOLD",
+                     "CROSS_GROUP_IOU_THRESHOLD", "BAUT_MUR_CONF_THRESHOLD",
+                     "BAUT_MUR_NMS_IOU_THRESHOLD"):
             if not 0 < getattr(self, name) <= 1:
                 raise ValueError(f"{name} must be in (0, 1]")
         if not 0 <= self.TILE_OVERLAP < 0.75 or self.TILE_SIZE < 32:

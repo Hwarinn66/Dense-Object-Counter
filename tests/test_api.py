@@ -84,13 +84,13 @@ def test_reset_rejected_during_count_but_status_stays_responsive(cfg):
     app=create_app(replace(cfg,AUTO_COUNT_ENABLED=False),FakeCamera(),SlowDetector(cfg))
     with TestClient(app) as client:
         results=[]
-        worker=threading.Thread(target=lambda:results.append(app.state.counter.count()))
+        worker=threading.Thread(target=lambda:results.append(app.state.session.counter.count()))
         worker.start()
         try:
             assert entered.wait(2)
             assert client.get("/api/status").json()["processing"]
             with pytest.raises(CountingBusy):
-                app.state.counter.count()
+                app.state.session.counter.count()
             assert client.post("/api/reset").status_code==409
         finally:
             release.set(); worker.join(3)
@@ -119,7 +119,7 @@ def test_unsaved_result_served_and_reset_invalidates(cfg):
     cfg=replace(cfg,SAVE_RESULT=False,SAVE_ORIGINAL=False,AUTO_COUNT_ENABLED=False)
     app=create_app(cfg,FakeCamera(),OpenCVDetector(cfg))
     with TestClient(app) as client:
-        url=app.state.counter.count()["image_url"]
+        url=app.state.session.counter.count()["image_url"]
         assert client.get(url).status_code==200
         client.post("/api/reset")
         assert client.get(url).status_code==404

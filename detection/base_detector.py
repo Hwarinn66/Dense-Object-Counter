@@ -20,6 +20,7 @@ class Detection:
 class BaseDetector(ABC):
     name = "base"
     supports_tiling = True
+    group_count = 1  # valid class_id: 0 .. group_count-1 (kelompok hasil, bukan class model)
 
     @abstractmethod
     def detect(self, image: np.ndarray) -> list[Detection]:

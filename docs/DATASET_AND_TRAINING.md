@@ -76,7 +76,18 @@ CPU:
 python training/train.py --device cpu --batch 2
 ```
 
-Model `.yaml` ditolak agar tidak tidak sengaja training dari nol. Dataset harus berisi nama tepat `{0: object}`; adapter runtime juga menolak pretrained COCO/multi-class sebagai model hitung. Checkpoint hasil training disimpan di folder unik `runs/train_<id>/fit/weights/`. Script menyalin best weights ke `models/best.pt`; jika sudah ada, versi sebelumnya dibackup ke `best_backup_<id>.pt`.
+Model `.yaml` ditolak agar tidak tidak sengaja training dari nol. Class dataset harus cocok dengan salah satu mode hitung: `{0: object}` untuk DOP, atau `{0: baut, 1: mur}` untuk Baut & Mur; adapter runtime juga menolak model dengan class lain (misalnya pretrained COCO). Checkpoint hasil training disimpan di folder unik `runs/train_<id>/fit/weights/`. Script menyalin best weights ke `models/best.pt` (DOP) atau `models/baut_mur.pt` (Baut & Mur); jika sudah ada, versi sebelumnya dibackup ke `<nama>_backup_<id>.pt`. Tujuan ditentukan dari class dataset, jadi training baut & mur tidak bisa menimpa model DOP.
+
+### Baut & Mur
+
+Letakkan dataset di `dataset_baut_mur/images/{train,val}` dan `dataset_baut_mur/labels/{train,val}`, lalu:
+
+```bash
+python training/train.py --mode baut_mur
+python training/evaluate_counting.py --data training/dataset_baut_mur.yaml --split val --scope full
+```
+
+Evaluasi melaporkan selisih Baut dan Mur terpisah. Baut yang terbaca sebagai mur tetap dinilai salah walaupun totalnya benar. Bagi train/val **per foto**, dan tambahkan foto dari kamera serta tinggi yang sebenarnya dipakai.
 
 Jika out of memory, turunkan batch terlebih dahulu. Jika object kecil, jangan sembarang menurunkan imgsz; gunakan tile training dan ukuran model yang sesuai. Menaikkan epoch tanpa menambah variasi data dapat menyebabkan overfit.
 

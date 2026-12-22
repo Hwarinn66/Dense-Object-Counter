@@ -18,7 +18,7 @@ class BaseDetector(ABC):
 Detection(
     bbox=(x1, y1, x2, y2),  # pixel, xyxy, half-open
     confidence=0.94,
-    class_id=0,
+    class_id=0,             # indeks kelompok hasil di CountMode.groups
     tile_id=-1,
     seam_clipped=False,
 )
@@ -26,7 +26,13 @@ Detection(
 
 Kedua adapter mengembalikan format yang sama. Metadata tile diisi wrapper. Counter menambahkan ID setelah suppression lalu menghasilkan count/detections/annotated image. Annotation tidak dibuat per tile di adapter, karena ID/count final belum diketahui di sana.
 
-FastAPI bergantung pada factory dan counter, bukan mengimpor YOLO langsung. Missing weights tidak menutup dashboard. Runtime adapter memerlukan nama class tepat `object` dan task `detect` untuk menghindari model COCO yang menghasilkan hitungan tidak relevan.
+FastAPI bergantung pada factory dan counter, bukan mengimpor YOLO langsung. Missing weights tidak menutup dashboard. Runtime adapter mencocokkan nama class model dengan mode yang dipilih (`object` untuk DOP; `baut`/`baut_socket`/`grub_screw` dan `mur` untuk Baut & Mur) dan memerlukan task `detect`. Model COCO, atau model milik mode lain, ditolak.
+
+## Mode hitung
+
+`counting/modes.py` mendefinisikan `CountMode`: kelompok hasil, class model yang masuk ke tiap kelompok, dan setting `config.py` yang diganti saat mode aktif. `CountingSession` memegang satu mode aktif. Saat pindah mode, counter dan auto-trigger lama dihentikan lalu dibuat baru; model yang sudah dimuat disimpan di memori.
+
+Suppression berjalan **per kelompok**: mur yang menempel di baut tidak menghapus bautnya. Dua kelompok berbeda hanya digabung jika kotaknya hampir sama (`CROSS_GROUP_IOU_THRESHOLD=0.70`), yaitu satu benda yang terbaca dua kali. NMS mode Baut & Mur 0.65, lebih longgar dari DOP (0.50), karena kotak dua baut bersilangan di dataset mencapai IoU 0.61.
 
 ## ROI dan transform koordinat
 
@@ -72,6 +78,9 @@ Contoh struktur (angka ilustrasi, bukan pengukuran):
   "camera_resolution": {"width": 1920, "height": 1080},
   "frame_age_seconds": 0.08,
   "camera_error": null,
+  "mode": "baut_mur",
+  "mode_loading": null,
+  "modes": [{"key": "baut_mur", "label": "Hitung Baut & Mur", "model_ready": true, "groups": [{"key": "baut", "label": "Baut", "color": "#ff8a5c"}]}],
   "detector_loaded": true,
   "detector": "YOLO",
   "detector_error": null,
@@ -82,7 +91,11 @@ Contoh struktur (angka ilustrasi, bukan pengukuran):
 }
 ```
 
-`camera_state`: `connected`, `reconnecting`, `disconnected`; frontend menampilkan uppercase. State connected hanya jika frame terbaru belum basi. `camera_resolution` saat disconnect dapat tetap menunjukkan resolusi terakhir; bukan bukti kamera aktif. `status`: `ready`, `processing`, `camera_unavailable`, atau `detector_unavailable`. `last_result` berisi ringkasan terbaru tanpa array semua boxes agar polling ringan.
+`camera_state`: `connected`, `reconnecting`, `disconnected`; frontend menampilkan uppercase. State connected hanya jika frame terbaru belum basi. `camera_resolution` saat disconnect dapat tetap menunjukkan resolusi terakhir; bukan bukti kamera aktif. `status`: `ready`, `processing`, `camera_unavailable`, `detector_unavailable`, atau `choose_mode` (belum ada mode dipilih; `mode` bernilai null). `last_result` berisi ringkasan terbaru tanpa array semua boxes agar polling ringan.
+
+### POST `/api/mode/{dop|baut_mur}`
+
+Memilih mode dan memuat modelnya bila perlu. Jawaban 200 juga diberikan jika model gagal dimuat: `detector_loaded=false` dan `detector_error` berisi sebabnya, dashboard tetap hidup. Hasil mode sebelumnya dihapus dari dashboard; pilihan AUTO on/off dipertahankan.
 
 ### Hitung otomatis dan POST `/api/auto/{on|off}`
 
@@ -94,7 +107,9 @@ Setiap hitungan mengambil snapshot pada server, crop, detect, merge, filter, ann
 {
   "success": true,
   "result_id": "timestamp_utc_uuid",
+  "mode": "baut_mur",
   "count": 327,
+  "groups": [{"key": "baut", "label": "Baut", "color": "#ff8a5c", "count": 200}, {"key": "mur", "label": "Mur", "color": "#5cb8ff", "count": 127}],
   "unit": "PCS",
   "processing_time": 2.31,
   "image_url": "/output/result_timestamp_utc_uuid.jpg",
@@ -105,13 +120,13 @@ Setiap hitungan mengambil snapshot pada server, crop, detect, merge, filter, ann
   "tile_count": 9,
   "raw_detection_count": 400,
   "excluded_roi_edge_count": 0,
-  "detections": [{"id": 1, "class_id": 0, "bbox": [1020, 150, 1060, 195], "confidence": 0.94}],
+  "detections": [{"id": 1, "class_id": 0, "group": "baut", "label": "B1", "bbox": [1020, 150, 1060, 195], "confidence": 0.94}],
   "warnings": [],
   "timings": {"snapshot": 0.01, "inference": 2.0, "merge": 0.03, "other": 0.27, "total": 2.31}
 }
 ```
 
-Contoh di atas menyingkat array detections dan memakai angka ilustrasi; hasil asli berisi semua instance. `count` selalu integer, termasuk nol yang sah. Jika `SAVE_RESULT=False`, `image_url` mengarah `/api/result_image/<id>` yang melayani JPEG di memori hingga hasil diganti/reset. Jika `SAVE_ORIGINAL=False`, `original_url=null`.
+Contoh di atas menyingkat array detections dan memakai angka ilustrasi; hasil asli berisi semua instance. `count` adalah total semua kelompok dan selalu integer, termasuk nol yang sah. Jika `SAVE_RESULT=False`, `image_url` mengarah `/api/result_image/<id>` yang melayani JPEG di memori hingga hasil diganti/reset. Jika `SAVE_ORIGINAL=False`, `original_url=null`.
 
 Semua waktu menggunakan `time.perf_counter()` dalam detik. Snapshot mencakup fetch/copy; inference menjumlahkan waktu `detect()` per tile; merge mencakup global NMS. `other` mencakup crop, tile transform/filter, annotation, encode, dan image/debug writes. Total diukur sebelum penulisan JSON metadata/serialisasi HTTP agar nilai total bisa ditulis ke laporan yang sama. Tidak mencakup latency browser/network setelah response. Detail ini sama untuk semua hasil.
 
@@ -119,8 +134,9 @@ Error:
 
 | HTTP | Kondisi |
 |---|---|
-| 409 | RESET ditolak selama counting berjalan. |
-| 503 | `/api/auto/...` dipanggil saat detector belum tersedia. |
+| 404 | `/api/mode/...` dengan mode yang tidak dikenal. |
+| 409 | RESET atau pindah mode ditolak selama counting berjalan, atau mode lain sedang dimuat. |
+| 503 | `/api/auto/...` dipanggil saat mode belum dipilih atau detector belum tersedia. |
 
 Error HTTP memiliki `{ "success": false, "detail": "..." }`. Kegagalan hitung otomatis (kamera tidak siap, inference/penyimpanan gagal) dicatat di log terminal dan muncul di `auto.error`; hitungan dicoba lagi setelah jeda diam berikutnya. Lock selalu dilepas setelah exception. Hasil lama tetap ada jika job baru gagal; dashboard tidak menggantinya dengan angka nol palsu.
 
@@ -136,4 +152,4 @@ Berkas hasil/original atau JPEG terakhir di memori. Memori hanya menyimpan satu 
 
 `--cam` menerima angka string → integer webcam index, selain itu URL/path OpenCV. Detection menerima array BGR, tidak mengetahui apakah sumbernya HP atau USB. Untuk industrial camera yang memiliki SDK sendiri, implementasikan adapter dengan `start`, `stop`, `status`, `get_preview`, dan `take_snapshot` yang mengembalikan `Snapshot(image_bgr, source, warnings)`; inject ke `create_app`. SDK vendor belum disertakan, tetapi counter/detector tidak perlu diubah. Terapkan sumber/framing ROI yang konsisten.
 
-Tidak ada login, database kompleks, cloud hosting, Docker, Kubernetes, ESP32, servo, MQTT, Blynk, tracking kontinu, crossing line, atau multi-class. Penyimpanan dan state sengaja sederhana untuk workstation lokal.
+Tidak ada login, database kompleks, cloud hosting, Docker, Kubernetes, ESP32, servo, MQTT, Blynk, tracking kontinu, atau crossing line. Penyimpanan dan state sengaja sederhana untuk workstation lokal.

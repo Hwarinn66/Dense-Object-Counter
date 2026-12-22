@@ -1,0 +1,9 @@
+# Dataset mode "Hitung Baut & Mur". Ekstrak dataset ke folder dataset_baut_mur/ di root proyek.
+# Class baut_socket dan grub_screw juga dikenali dan dihitung sebagai Baut.
+path: ../dataset_baut_mur
+train: images/train
+val: images/val
+# test: images/test   # aktifkan setelah ada foto dari kamera aslinya
+names:
+  0: baut
+  1: mur

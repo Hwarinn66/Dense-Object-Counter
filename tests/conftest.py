@@ -12,7 +12,7 @@ from config import settings
 
 @pytest.fixture
 def cfg(tmp_path):
-    return replace(settings, DETECTOR="opencv", ROI_X1=.1, ROI_Y1=.1, ROI_X2=.9, ROI_Y2=.9,
+    return replace(settings, DETECTOR="opencv", START_MODE="dop", ROI_X1=.1, ROI_Y1=.1, ROI_X2=.9, ROI_Y2=.9,
                    ROI_CALIBRATED=True, OUTPUT_DIR=tmp_path/"output", DEBUG_DIR=tmp_path/"debug",
                    CAMERA_RETRY_DELAY=.02, CAMERA_STALE_SECONDS=.1, PREVIEW_FPS=30,
                    TILE_SIZE=256, YOLO_IMAGE_SIZE=256, MORPH_ITERATIONS=0,

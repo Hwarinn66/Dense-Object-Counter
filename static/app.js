@@ -2,6 +2,35 @@
 const byId = id => document.getElementById(id);
 let requesting = false, latestStatus = null, renderedId = null, backendAvailable = false, actionEpoch = 0;
 const resetButton = byId("resetButton"), autoButton = byId("autoButton");
+const modeCards = [...document.querySelectorAll(".mode-card")];
+let choosingMode = false, pendingMode = null, groupsKey = "";
+const activeMode = () => latestStatus?.modes.find(mode => mode.key === latestStatus.mode) || null;
+function renderMode() {
+  const mode = activeMode(), choosing = choosingMode || !mode;
+  byId("modeChooser").hidden = !choosing; byId("dashboard").hidden = choosing;
+  byId("modeCancel").hidden = !mode; byId("modeCancel").disabled = requesting;
+  byId("modeName").textContent = mode ? mode.label : "—";
+  for (const card of modeCards) {
+    const info = latestStatus?.modes.find(item => item.key === card.dataset.mode);
+    const loading = (pendingMode || latestStatus?.mode_loading) === card.dataset.mode;
+    card.disabled = requesting || !backendAvailable || Boolean(latestStatus?.mode_loading);
+    card.setAttribute("aria-pressed", String(Boolean(mode) && mode.key === card.dataset.mode));
+    card.querySelector("[data-mode-state]").textContent = loading ? "Memuat model..." : !info ? "" :
+      !info.model_ready ? "Model belum terpasang" : mode?.key === info.key ? "Sedang dipakai" : "Siap dipakai";
+  }
+  if (mode && groupsKey !== mode.key) { groupsKey = mode.key; renderCounts(null); }
+}
+function renderCounts(groups) {
+  const list = groups || activeMode()?.groups || [], box = byId("countGroups"), unit = document.querySelector(".count-display").dataset.unit;
+  box.classList.toggle("multiple", list.length > 1);
+  box.replaceChildren(...list.map(group => {
+    const item = document.createElement("div"), label = document.createElement("span"), row = document.createElement("div");
+    const value = document.createElement("strong"), suffix = document.createElement("span");
+    label.className = "count-label"; label.textContent = group.label; label.style.setProperty("--group", group.color);
+    value.textContent = group.count ?? "—"; value.dataset.count = group.key; suffix.className = "unit"; suffix.textContent = unit;
+    row.append(value, suffix); item.append(label, row); return item;
+  }));
+}
 function notice(id, message) { const el = byId(id); el.textContent = message || ""; el.hidden = !message; }
 function buttons() {
   const busy = requesting || Boolean(latestStatus?.processing);
@@ -24,7 +53,7 @@ function autoText(auto) {
   }
 }
 function clearResult() {
-  renderedId = null; byId("countValue").textContent = "—"; byId("countCaption").textContent = "Siapkan benda di area counting.";
+  renderedId = null; renderCounts(null); byId("countCaption").textContent = "Siapkan benda di area counting.";
   byId("resultState").textContent = "BELUM DIHITUNG";
   for (const id of ["processingTime", "snapshotResolution", "tileInfo"]) byId(id).textContent = "—";
   byId("resultEmpty").hidden = false;
@@ -33,8 +62,8 @@ function clearResult() {
 }
 function showResult(result) {
   if (!result || result.result_id === renderedId) return;
-  renderedId = result.result_id; byId("countValue").textContent = String(result.count);
-  byId("countCaption").textContent = `Detected Objects: ${result.count} · Verifikasi hasil di bawah.`;
+  renderedId = result.result_id; renderCounts(result.groups);
+  byId("countCaption").textContent = `${result.groups.map(group => `${group.label} = ${group.count}`).join("  ·  ")}. Verifikasi hasil di bawah.`;
   byId("resultState").textContent = "SNAPSHOT SELESAI";
   byId("processingTime").textContent = `${result.processing_time.toFixed(2)} sec`;
   byId("snapshotResolution").textContent = `${result.image_resolution.width} × ${result.image_resolution.height}`;
@@ -55,7 +84,7 @@ async function pollStatus() {
   const epoch = actionEpoch;
   try {
     const status = await api("/api/status"); if (epoch !== actionEpoch) return;
-    latestStatus = status; backendAvailable = true;
+    latestStatus = status; backendAvailable = true; renderMode();
     byId("cameraStatus").textContent = status.camera_state.toUpperCase();
     byId("statusDot").className = `dot ${status.camera_state}`;
     const r = status.camera_resolution; byId("liveResolution").textContent = r ? `${r.width} × ${r.height}` : "— × —";
@@ -72,8 +101,16 @@ async function pollStatus() {
     if (epoch !== actionEpoch) return; backendAvailable = false; byId("cameraStatus").textContent = "DISCONNECTED";
     byId("statusDot").className = "dot disconnected"; notice("systemNotice", "Backend tidak dapat dihubungi. Periksa proses Python; dashboard akan mencoba kembali.");
   }
-  buttons();
+  buttons(); renderMode();
 }
+for (const card of modeCards) card.addEventListener("click", async () => {
+  actionEpoch++; requesting = true; pendingMode = card.dataset.mode; notice("modeError", ""); buttons(); renderMode();
+  try { await api(`/api/mode/${pendingMode}`, "POST"); clearResult(); choosingMode = false; notice("connectionError", ""); }
+  catch (error) { notice("modeError", error.message); }
+  finally { actionEpoch++; requesting = false; pendingMode = null; await pollStatus(); }
+});
+byId("modeChange").addEventListener("click", () => { choosingMode = true; notice("modeError", ""); renderMode(); modeCards[0].focus(); });
+byId("modeCancel").addEventListener("click", () => { choosingMode = false; renderMode(); byId("modeChange").focus(); });
 resetButton.addEventListener("click", async () => { if (resetButton.disabled) return; actionEpoch++; requesting = true; buttons();
   try { await api("/api/reset", "POST"); clearResult(); notice("connectionError", ""); } catch (error) { notice("connectionError", error.message); }
   finally { actionEpoch++; requesting = false; await pollStatus(); }

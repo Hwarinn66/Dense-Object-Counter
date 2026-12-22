@@ -9,6 +9,7 @@ from uuid import uuid4
 import cv2
 
 from detection.tiled_inference import run_inference
+from .modes import DOP
 from .roi import inside_roi_policy, roi_bounds
 
 
@@ -31,7 +32,7 @@ def save_image(path, image, quality=95):
     encoded.tofile(str(path))
 
 
-def annotate(image, detections, bounds, cfg):
+def annotate(image, detections, bounds, cfg, mode=DOP):
     canvas = image.copy()
     x1, y1, x2, y2 = bounds
     if cfg.ROI_ENABLED:
@@ -40,8 +41,8 @@ def annotate(image, detections, bounds, cfg):
     for detection in detections:
         left, top, right, bottom = map(round, detection["bbox"])
         cv2.rectangle(canvas, (left, top), (min(w-1, right), min(h-1, bottom)),
-                      (60, 225, 130), cfg.ANNOTATION_THICKNESS)
-        label = str(detection["id"])
+                      mode.groups[detection["class_id"]].bgr, cfg.ANNOTATION_THICKNESS)
+        label = detection["label"]
         (tw, th), baseline = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX,
                                            cfg.ANNOTATION_FONT_SCALE, 1)
         lx = min(max(0, left), max(0, w-tw-5))
@@ -53,8 +54,8 @@ def annotate(image, detections, bounds, cfg):
 
 
 class ObjectCounter:
-    def __init__(self, camera, detector, cfg):
-        self.camera, self.detector, self.cfg = camera, detector, cfg
+    def __init__(self, camera, detector, cfg, mode=DOP):
+        self.camera, self.detector, self.cfg, self.mode = camera, detector, cfg, mode
         self._job_lock = threading.Lock()
         self._state_lock = threading.Lock()
         self._last_result = None
@@ -82,6 +83,12 @@ class ObjectCounter:
                 self._last_result = self._latest_jpeg = None
         finally:
             self._job_lock.release()
+
+    def close(self):
+        """Pensiunkan counter saat ganti mode: lock dipegang terus sehingga hitungan
+        yang terlambat datang dari auto-trigger lama ditolak dengan CountingBusy."""
+        if not self._job_lock.acquire(blocking=False):
+            raise CountingBusy("Counting sedang berjalan; tunggu sebelum ganti mode")
 
     def count(self):
         if not self._job_lock.acquire(blocking=False):
@@ -112,12 +119,15 @@ class ObjectCounter:
         inference = run_inference(roi, self.detector, self.cfg, save_tile if debug_dir else None)
         accepted = [d for d in inference["merged"] if inside_roi_policy(d.bbox, roi.shape[1], roi.shape[0], self.cfg)]
         accepted.sort(key=lambda d: ((d.bbox[1]+d.bbox[3])/2, (d.bbox[0]+d.bbox[2])/2))
-        final = []
+        final, totals = [], [0] * len(self.mode.groups)
         for number, det in enumerate(accepted, 1):
             a, b, c, d = det.bbox
-            final.append({"id": number, "class_id": 0, "bbox": [a+x1, b+y1, c+x1, d+y1],
-                          "confidence": det.confidence})
-        annotated = annotate(image, final, bounds, self.cfg)
+            group = self.mode.groups[det.class_id]
+            totals[det.class_id] += 1   # nomor per kelompok: nomor terakhir = jumlahnya
+            final.append({"id": number, "class_id": det.class_id, "group": group.key,
+                          "label": f"{group.prefix}{totals[det.class_id]}",
+                          "bbox": [a+x1, b+y1, c+x1, d+y1], "confidence": det.confidence})
+        annotated = annotate(image, final, bounds, self.cfg, self.mode)
         ok, jpeg = cv2.imencode(".jpg", annotated,
                                [cv2.IMWRITE_JPEG_QUALITY, self.cfg.OUTPUT_JPEG_QUALITY])
         if not ok:
@@ -143,6 +153,9 @@ class ObjectCounter:
         if any(d.seam_clipped for d in accepted):
             warnings.append("Ada box menyentuh seam tile; verifikasi gambar, ukuran tile, dan overlap.")
         result = {"success": True, "result_id": run_id, "count": len(final),
+                  "mode": self.mode.key,
+                  "groups": [{"key": g.key, "label": g.label, "color": g.color, "count": n}
+                             for g, n in zip(self.mode.groups, totals)],
                   "unit": self.cfg.OBJECT_UNIT, "detector": self.detector.name,
                   "image_url": image_url, "original_url": original_url,
                   "snapshot_source": snapshot.source,

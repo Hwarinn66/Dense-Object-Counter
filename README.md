@@ -1,6 +1,6 @@
 # Web-Based Dense Object Counter
 
-Aplikasi lokal Python/FastAPI untuk **snapshot counting** dari kamera HP IP Webcam, USB webcam, atau adapter kamera lain. Satu class saja: **`0 = object`**. Preview selalu hidup; inference berjalan otomatis setelah isi ROI diam beberapa detik (tidak ada tombol hitung manual). Source lengkap disertakan, tetapi **bobot model benda Anda dan dataset nyata belum disertakan**. Tidak ada angka hasil palsu atau model COCO yang diam-diam dianggap mengenali benda Anda.
+Aplikasi lokal Python/FastAPI untuk **snapshot counting** dari kamera HP IP Webcam, USB webcam, atau adapter kamera lain. Saat dibuka, dashboard menanyakan mau menghitung apa: **DOP** (hasil satu angka) atau **Baut & Mur** (dua angka terpisah, misalnya `Baut = 10` dan `Mur = 10`). Preview selalu hidup; inference berjalan otomatis setelah isi ROI diam beberapa detik (tidak ada tombol hitung manual). Source lengkap disertakan, tetapi **bobot model benda Anda dan dataset nyata belum disertakan**. Tidak ada angka hasil palsu atau model COCO yang diam-diam dianggap mengenali benda Anda.
 
 ## Mulai di sini
 
@@ -63,7 +63,24 @@ python app.py --cam 0
 
 **Hanya satu proses server.** Gunakan perintah di atas, jangan `--reload` atau beberapa worker: setiap proses akan memiliki kamera dan model sendiri. Default bind `127.0.0.1` untuk PC lokal. Jika sengaja diakses perangkat lain pada jaringan privat, gunakan `--host 0.0.0.0` dan buka IP PC:8000. MVP tidak menyediakan login; jangan mempublikasikan port ini ke internet.
 
+## Dua mode hitung
+
+| | Hitung DOP | Hitung Baut & Mur |
+|---|---|---|
+| Model | `models/best.pt` | `models/baut_mur.pt` |
+| Class di model | `object` | `baut`, `mur` (opsional `baut_socket`, `grub_screw`; keduanya dihitung sebagai Baut) |
+| Dataset | `training/dataset.yaml` | `training/dataset_baut_mur.yaml` |
+| Training | `python training/train.py` | `python training/train.py --mode baut_mur` |
+
+Pilih mode di halaman awal; tombol **GANTI MODE** di dashboard memindahkannya kapan saja. Model dimuat saat modenya pertama kali dipilih. Jika modelnya belum ada, kartu mode bertuliskan "Model belum terpasang"; mode lain tetap bisa dipakai. Setelah model disalin, pilih lagi mode tersebut, tanpa restart.
+
+Lewati halaman pilihan dengan `python app.py --mode dop` atau `--mode baut_mur`, atau isi `START_MODE` di `config.py`. Mode berlaku untuk server, jadi semua browser yang membuka dashboard melihat mode yang sama.
+
+Pada gambar hasil mode Baut & Mur, nomor `B1, B2, ...` untuk baut dan `M1, M2, ...` untuk mur; nomor terbesar sama dengan jumlahnya. Untuk menambah jenis barang lain, tambahkan `CountMode` di `counting/modes.py`.
+
 ## Yang sudah diimplementasikan
+
+- Dua mode hitung dengan model terpisah, hitungan per jenis, dan pengaturan NMS sendiri untuk baut & mur.
 
 - Satu `CameraManager`: satu worker pemilik `VideoCapture`, frame copy dengan lock, preview JPEG bersama untuk semua browser, deteksi frame basi, retry 2 detik, release saat shutdown normal.
 - Dashboard responsif HTML/CSS/JavaScript, status polling 1 detik, live MJPEG, hitung otomatis saat benda diam, RESET, AUTO on/off, status model, waktu, resolusi aktual, hasil bernomor dan tautan resolusi penuh.
@@ -92,6 +109,8 @@ dense-object-counter/
 ├── counting/
 │   ├── __init__.py
 │   ├── counter.py
+│   ├── modes.py               # definisi mode DOP dan Baut & Mur
+│   ├── session.py             # mode aktif dan pergantian mode
 │   └── roi.py
 ├── detection/
 │   ├── __init__.py
@@ -103,6 +122,7 @@ dense-object-counter/
 ├── training/
 │   ├── __init__.py
 │   ├── dataset.yaml
+│   ├── dataset_baut_mur.yaml
 │   ├── dataset_utils.py
 │   ├── prepare_tiles.py
 │   ├── train.py
@@ -120,7 +140,7 @@ dense-object-counter/
 │   ├── ARCHITECTURE_AND_API.md
 │   └── VALIDATION.md
 ├── tests/
-├── models/                    # letakkan best.pt hasil training
+├── models/                    # best.pt (DOP) dan baut_mur.pt (baut & mur)
 ├── output/                    # dibuat/diisi saat counting
 └── debug/                     # per-run jika DEBUG=True
 ```
@@ -144,12 +164,12 @@ Implementasi semua tahap tersedia secara modular, tetapi **aktifkan dan verifika
 | 9 — Tiling | Default `TILED_INFERENCE=True`; uji posisi seam | Jumlah tetap benar saat kelompok benda bergeser melintasi seam. |
 | 10 — Evaluation | Evaluasi full-resolution test set | Laporan count error tersedia untuk 10/50/100/200/300+ dan negative. |
 
-Jika model belum ada, dashboard tetap hidup: status `detector_unavailable`, preview dapat dipakai, hitung otomatis tidak berjalan. Setelah menyalin model, restart backend untuk memuatnya.
+Jika model belum ada, dashboard tetap hidup: status `detector_unavailable`, preview dapat dipakai, hitung otomatis tidak berjalan. Setelah menyalin model, pilih lagi modenya lewat **GANTI MODE** untuk memuatnya.
 
 ## Workflow operator
 
 1. Hidupkan IP Webcam; jalankan backend; buka dashboard.
-2. Pastikan Camera **CONNECTED**, detector siap, ROI terkalibrasi.
+2. Pilih mode: **Hitung DOP** atau **Hitung Baut & Mur**. Pastikan Camera **CONNECTED**, detector siap, ROI terkalibrasi.
 3. Sebarkan benda menjadi satu lapisan di dalam tanda counting. Boleh bersentuhan dan overlap ringan.
 4. Pindahkan benda yang melintasi garis ROI; tunggu benda diam dan tangan keluar dari area.
 5. Tunggu sekitar 3 detik (`AUTO_STILL_SECONDS`): hitungan berjalan otomatis. Jangan memindahkan benda selama pengambilan snapshot. Susunan yang sama tidak dihitung ulang; ubah susunan benda atau tekan **RESET** untuk menghitung lagi. Tombol **AUTO** menjeda/melanjutkan hitung otomatis.

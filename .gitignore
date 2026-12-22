@@ -10,6 +10,7 @@ debug/*
 !debug/.gitkeep
 runs/
 dataset_tiles*/
+dataset_baut_mur/
 dataset/images/*/*
 dataset/labels/*/*
 !**/.gitkeep
